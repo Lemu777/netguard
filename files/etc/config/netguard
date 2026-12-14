@@ -1,0 +1,122 @@
+config global 'global'
+	option enabled '1'
+	option proxy '1'
+	option backend 'ssr'
+	option route_mode 'chnroute'
+	option lan_ifaces ''
+	option bypass_cidr ''
+	option active_node ''
+
+	# --- SSR 后端 ---
+	option redir_port '1234'
+	option socks_port '1080'
+
+	# --- Clash 后端（mihomo）---
+	option clash_bin ''
+	option clash_redir_port '7892'
+	option clash_socks_port '7891'
+	option clash_api '127.0.0.1:9090'
+	option clash_secret ''
+	option clash_group 'PROXY'
+	option clash_ua 'clash.meta'
+	option clash_loglevel 'warning'
+
+	# --- DNS ---
+	option dns_port '5353'
+	option proxy_dns '1.1.1.1:53'
+	option dns_via 'tunnel'
+	option udp_relay '0'
+
+	# --- 去广告 ---
+	option adblock '1'
+	option max_block '200000'
+
+	# --- 隐私獾 ---
+	option badger '1'
+	option badger_learn '1'
+	option badger_autoblock '1'
+	option badger_threshold '3'
+	option badger_window '7'
+	option badger_expire '30'
+	option badger_persist '1'
+
+	# --- 自动测速选优（每 bench_interval 小时一次）---
+	option bench_enable '1'
+	option bench_interval '24'
+	option bench_rounds '5'
+	option bench_url 'http://www.gstatic.com/generate_204'
+	option bench_speed '1'
+	option bench_speed_url 'https://speed.cloudflare.com/__down?bytes=2000000'
+	option bench_top '3'
+	option bench_min_score '40'
+	option bench_tolerance '5'
+	option bench_switch '1'
+
+	# --- 加速层 ---
+	option accel_enable '0'
+	option accel_bbr '1'
+	option accel_tfo '1'
+	option accel_conntrack '1'
+	option accel_conntrack_max '65536'
+	option accel_dns '1'
+	option accel_dns_cache '4000'
+	option accel_sqm '0'
+	option accel_sqm_iface ''
+	option accel_sqm_down '100000'
+	option accel_sqm_up '20000'
+	option accel_restore_cc 'cubic'
+
+	# --- 加速极限项（accel_plus=1 才生效，逐项可关）---
+	option accel_plus '0'
+	option accel_mtu '1'
+	option accel_rps '1'
+	option accel_backlog '1'
+	option accel_rmem '1'
+	option accel_conntrack_buckets '16384'
+
+	# --- 隐私强化（纯增量，全部独立开关）---
+	option priv_enable '0'
+	option priv_dns_hijack '1'
+	option priv_dot_block '1'
+	option priv_ipv6_guard '1'
+	option priv_dnssec '0'
+	option priv_ecs_strip '0'
+	option priv_mac_rand '0'
+
+	# --- 游戏 ---
+	option game_proxy '0'
+	option game_ports '3074 3478 3479 3480 4379 4380 27015-27030 50000-50100'
+
+	# --- 规则更新 ---
+	option list_update '0'
+	option chnroute_url 'https://raw.githubusercontent.com/misakaio/chnroutes2/master/chnroutes.txt'
+	option gfwlist_url 'https://raw.githubusercontent.com/gfwlist/gfwlist/master/gfwlist.txt'
+	option ads_url 'https://anti-ad.net/domains.txt'
+
+config node 'node1'
+	option enabled '1'
+	option alias 'example-node'
+	option server '203.0.113.10'
+	option server_port '8388'
+	option password 'change-me'
+	option method 'aes-256-cfb'
+	option protocol 'auth_aes128_md5'
+	option protocol_param ''
+	option obfs 'tls1.2_ticket_auth'
+	option obfs_param ''
+	option timeout '300'
+	option fast_open '0'
+
+# Clash 订阅：backend=clash 时使用，可配置多个，节点由订阅自动加载
+config provider 'provider1'
+	option enabled '0'
+	option name 'sub1'
+	option url 'https://example.com/api/v1/client/subscribe?token=xxx'
+	option interval '24'
+
+# 游戏直连规则（可选，等价于在 game_ports 里加端口）
+config game 'game1'
+	option enabled '0'
+	option name 'example-game'
+	option ports '3074-3080'
+	option proto 'tcp+udp'

@@ -1,0 +1,16 @@
+#!/bin/sh
+# 首次安装：准备 dnsmasq confdir、生成基础规则、按需拉取列表
+
+[ -x /usr/sbin/netguard ] || exit 0
+
+. /usr/lib/netguard/common.sh
+
+ng_init_dirs
+ng_dns_confdir_ensure
+ng_rules_build
+
+if [ "$(ng_g list_update 0)" = "1" ]; then
+	( sleep 30; /usr/sbin/netguard update all ) >/dev/null 2>&1 &
+fi
+
+exit 0

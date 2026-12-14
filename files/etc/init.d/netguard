@@ -1,0 +1,30 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: MIT
+
+START=95
+STOP=05
+USE_PROCD=1
+
+start_service() {
+	[ "$(uci -q get netguard.global.enabled)" = "0" ] && return 0
+	/usr/sbin/netguard prepare
+	procd_open_instance
+	procd_set_param command /usr/sbin/netguard run
+	procd_set_param respawn 3600 5 0
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_set_param file /etc/config/netguard
+	procd_close_instance
+}
+
+stop_service() {
+	/usr/sbin/netguard stop-all
+}
+
+reload_service() {
+	/usr/sbin/netguard reload
+}
+
+service_triggers() {
+	procd_add_reload_trigger netguard
+}

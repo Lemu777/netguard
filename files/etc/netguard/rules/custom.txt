@@ -1,0 +1,2 @@
+# 自定义拦截域名，本地维护，不会被在线更新覆盖
+# 例：telemetry.example.com

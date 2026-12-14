@@ -1,0 +1,425 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# netguard - 软路由双后端(SSR/Clash)透明代理 + DNS 去广告 + 隐私獾(DNS 级学习式拦截) + 自动选优 + 加速层
+# 用法: netguard <command> [args]
+
+. /usr/lib/netguard/common.sh
+. /usr/lib/netguard/backend.sh
+. /usr/lib/netguard/ssr.sh
+. /usr/lib/netguard/clash.sh
+. /usr/lib/netguard/fw.sh
+. /usr/lib/netguard/dns.sh
+. /usr/lib/netguard/badger.sh
+. /usr/lib/netguard/bench.sh
+. /usr/lib/netguard/accel.sh
+. /usr/lib/netguard/game.sh
+. /usr/lib/netguard/wanagg.sh
+. /usr/lib/netguard/privacy.sh
+. /usr/lib/netguard/update.sh
+
+usage() {
+	cat <<'EOF'
+netguard 命令：
+  prepare              初始化目录、dnsmasq confdir、本地规则（供 init 脚本调用）
+  run                  前台运行守护进程（procd 使用）
+  start | stop | restart | reload
+  status               运行状态与统计
+  learn on|off         开关隐私獾学习
+  block <domain>       手动拦截域名
+  allow <domain>       加入白名单（永不被拦截）
+  list block|gfw|site  查看列表片段
+  update [all|chnroute|gfwlist|ads]
+  log [n]              查看最近日志
+  doctor               自检（依赖、端口、DNS、节点连通性）
+
+  backend clash|ssr    切换代理后端（clash 需 mihomo 二进制）
+  clash sub [名称]     重新拉取订阅
+  clash nodes          列出节点
+  clash now            当前选中节点
+  clash select <名称>  手动指定节点
+
+  bench                立即对全部节点测速并选优
+  bench list           查看本次测速排名
+  bench history [n]    查看历史切换记录
+
+  accel on|off|status  下载/网络加速（BBR/TFO/conntrack/DNS/SQM）
+  accel plus on|off    极限项（RPS/XPS、MTU 探测、backlog、收发缓冲上限）
+
+  priv on|off|status   隐私强化总开关（DNS 劫持/DoT 封堵/IPv6 旁路/DNSSEC/ECS）
+  priv audit           审计当前实际在漏的地方
+  priv set <项> <0|1>  单项开关，如 priv set priv_dot_block 0
+  priv mac-rotate      立刻更换 STA 上行 MAC
+  game list            查看游戏直连端口
+  game add <名> <端口> 新增游戏直连规则（如 3074-3080）
+
+  wan detect           检测射频/接口/同网段冲突，评估是否值得聚合
+  wan dry <SSID> <密码> <射频>   只打印将要执行的命令，不写入
+  wan setup <SSID> <密码> <射频> 配置双线路负载均衡（weight 3:1）
+  wan status           各线路地址、mwan3 状态、WiFi 信号
+  wan rollback         从备份还原 network/firewall/wireless/mwan3
+  wan off              移除 wwan 与 mwan3 配置
+EOF
+}
+
+ng_apply_all() {
+	local mode
+
+	if [ "$(ng_g proxy 1)" = "1" ]; then
+		mode=$(ng_g route_mode chnroute)
+		if [ "$mode" = "chnroute" ] && [ ! -s "$NG_LISTS/chnroute.list" ]; then
+			ng_warn "缺少 chnroute 列表，当前会按全局代理处理；可执行 netguard update chnroute"
+		fi
+		ng_proxy_start
+		ng_fw_apply
+		ng_dns_tunnel_start
+	else
+		ng_proxy_stop
+		ng_fw_cleanup
+	fi
+
+	ng_rules_build || ng_warn "规则构建失败"
+	ng_dns_apply || ng_warn "dnsmasq 规则加载失败"
+	ng_priv_apply || ng_warn "隐私强化应用失败"
+}
+
+ng_dns_reload_if_changed() {
+	local cur old
+	cur=$(ng_md5 < "$NG_LISTS/block.list" 2>/dev/null)
+	old=$(cat "$NG_RUN/block.md5" 2>/dev/null)
+	[ "$cur" = "$old" ] && return 0
+	echo "$cur" > "$NG_RUN/block.md5"
+	ng_dns_apply
+}
+
+ng_watchdog() {
+	[ "$(ng_g proxy 1)" = "1" ] || return 0
+	if [ "$(ng_backend)" = "clash" ]; then
+		if ! ng_pid_alive "$NG_RUN/clash.pid"; then
+			ng_warn "clash 已退出，尝试重启"
+			ng_clash_start && ng_fw_apply
+		fi
+	else
+		if ! ng_pid_alive "$NG_RUN/redir.pid"; then
+			ng_warn "ssr-redir 已退出，尝试重启"
+			ng_ssr_start && ng_fw_apply
+		fi
+	fi
+	if ! ng_pid_alive "$NG_RUN/tunnel.pid" && [ -s "$NG_LISTS/gfw.list" ]; then
+		ng_dns_tunnel_start
+	fi
+}
+
+cmd_cleanup() {
+	ng_proxy_stop
+	ng_fw_cleanup
+	ng_dns_cleanup
+	ng_priv_nft_off
+	ng_badger_save
+	rm -f "$NG_RUN/reload.flag" "$NG_RUN/rebuild.flag"
+	ng_log "netguard 已停止"
+}
+
+cmd_run() {
+	local now last_compile last_save lastb bi
+
+	ng_init_dirs
+	ng_badger_load
+
+	if command -v flock >/dev/null 2>&1; then
+		exec 9>"$NG_RUN/lock"
+		flock -n 9 || { ng_err "已有 netguard 实例在运行"; return 1; }
+	fi
+
+	trap 'cmd_cleanup; exit 0' INT TERM HUP EXIT
+
+	ng_log "netguard 启动"
+	ng_apply_all
+
+	ng_accel_apply
+
+	last_compile=$(date +%s)
+	last_save=$last_compile
+
+	while :; do
+		sleep 10
+		now=$(date +%s)
+
+		if [ -f "$NG_RUN/reload.flag" ]; then
+			rm -f "$NG_RUN/reload.flag"
+			ng_log "收到 reload，重建全部规则"
+			ng_apply_all
+		fi
+
+		if [ -f "$NG_RUN/rebuild.flag" ]; then
+			rm -f "$NG_RUN/rebuild.flag"
+			ng_rules_build
+			ng_dns_reload_if_changed
+		fi
+
+		ng_watchdog
+
+		if ng_is badger 1 && ng_is badger_learn 1; then
+			ng_badger_learn_batch
+			ng_dns_log_rotate
+			if [ $((now - last_compile)) -ge 30 ]; then
+				ng_badger_compile
+				ng_badger_prune
+				ng_rules_build
+				ng_dns_reload_if_changed
+				last_compile=$now
+			fi
+		fi
+
+		if ng_is bench_enable 1; then
+			lastb=$(cat "$NG_BENCH/last" 2>/dev/null || echo 0)
+			case "$lastb" in '' | *[!0-9]*) lastb=0 ;; esac
+			bi=$(ng_g bench_interval 24)
+			if [ $((now - lastb)) -ge $((bi * 3600)) ]; then
+				ng_bench_run
+			fi
+		fi
+
+		if [ $((now - last_save)) -ge 600 ]; then
+			ng_badger_save
+			last_save=$now
+		fi
+	done
+}
+
+cmd_prepare() {
+	ng_init_dirs
+	ng_badger_load
+	ng_dns_confdir_ensure
+	ng_rules_build
+}
+
+cmd_start() {
+	ng_init_dirs
+	ng_badger_load
+	if [ "$(ng_g enabled 1)" = "0" ]; then
+		ng_say "netguard 未启用（uci set netguard.global.enabled=1）"
+		return 1
+	fi
+	ng_apply_all
+	ng_say "netguard 已启动"
+}
+
+cmd_stop() {
+	cmd_cleanup
+	ng_say "netguard 已停止"
+}
+
+cmd_reload() {
+	if [ -f "$NG_RUN/lock" ] && command -v flock >/dev/null 2>&1; then
+		touch "$NG_RUN/reload.flag"
+		ng_say "已请求重载"
+	else
+		ng_apply_all
+		ng_say "已重新应用配置"
+	fi
+}
+
+cmd_status() {
+	local n lan
+	n=$(ng_node_active 2>/dev/null) || n='-'
+	lan=$(ng_lan_ifaces)
+	printf 'netguard : %s\n' "$( [ "$(ng_g enabled 1)" = "1" ] && echo enabled || echo disabled )"
+	printf 'proxy    : %s (mode=%s, lan=%s)\n' "$(ng_g proxy 1)" "$(ng_g route_mode chnroute)" "$lan"
+	ng_proxy_status
+	if ng_pid_alive "$NG_RUN/tunnel.pid"; then
+		printf 'dnstun   : running (pid %s) -> %s\n' "$(cat "$NG_RUN/tunnel.pid")" "$(ng_g proxy_dns '1.1.1.1:53')"
+	else
+		printf 'dnstun   : stopped\n'
+	fi
+	ng_fw_status
+	printf 'adblock  : %s 条域名\n' "$(wc -l < "$NG_LISTS/block.list" 2>/dev/null || echo 0)"
+	printf 'gfw dns  : %s 条域名\n' "$(wc -l < "$NG_LISTS/gfw.list" 2>/dev/null || echo 0)"
+	printf 'chnroute : %s 条网段\n' "$(wc -l < "$NG_LISTS/chnroute.list" 2>/dev/null || echo 0)"
+	ng_badger_stats
+	printf 'privacy  : %s (hijack=%s dot=%s ipv6=%s)\n' \
+		"$( [ "$(ng_g priv_enable 0)" = "1" ] && echo on || echo off )" \
+		"$(ng_g priv_dns_hijack 1)" "$(ng_g priv_dot_block 1)" "$(ng_g priv_ipv6_guard 1)"
+}
+
+cmd_list() {
+	case "$1" in
+	block) head -40 "$NG_LISTS/block.list" 2>/dev/null ;;
+	gfw)   head -40 "$NG_LISTS/gfw.list" 2>/dev/null ;;
+	site)  head -40 "$NG_BADGER/nav.tsv" 2>/dev/null ;;
+	track) awk -F'\t' '$5 == "track" || $5 == "block" { print $1 "\t" $2 "\t" $5 }' "$NG_BADGER/state.tsv" 2>/dev/null | head -40 ;;
+	*)     usage ;;
+	esac
+}
+
+cmd_doctor() {
+	printf '== 依赖 ==\n'
+	for b in ssr-redir ssr-local ssr-tunnel dns2socks nft iptables ipset curl logger pgrep; do
+		if command -v "$b" >/dev/null 2>&1; then printf '  %-12s ok\n' "$b"; else printf '  %-12s 缺失\n' "$b"; fi
+	done
+	printf '== dnsmasq ==\n'
+	printf '  confdir : %s\n' "$(uci -q get 'dhcp.@dnsmasq[0].confdir')"
+	printf '  运行    : %s\n' "$(pgrep -x dnsmasq >/dev/null 2>&1 && echo yes || echo no)"
+	printf '  conf 行 : %s\n' "$(wc -l < "$NG_DNS_CONF" 2>/dev/null || echo 0)"
+	printf '== 节点 ==\n'
+	printf '  节点    : %s\n' "$(ng_node_active 2>/dev/null || echo 未配置)"
+	printf '  连通性  : %s\n' "$(ng_ssr_check && echo ok || echo fail)"
+	printf '== 防火墙 ==\n'
+	ng_fw_status
+}
+
+case "$1" in
+prepare)  cmd_prepare ;;
+run)      cmd_run ;;
+start)    cmd_start ;;
+stop)     cmd_stop ;;
+stop-all) cmd_cleanup ;;
+restart)  cmd_cleanup; cmd_start ;;
+reload)   cmd_reload ;;
+status)   cmd_status ;;
+list)     cmd_list "$2" ;;
+block)    shift; ng_badger_block "$1"; [ -n "$1" ] && touch "$NG_RUN/rebuild.flag" ;;
+allow)    shift; ng_badger_allow "$1"; [ -n "$1" ] && touch "$NG_RUN/rebuild.flag" ;;
+backend)
+	shift
+	case "$1" in
+	clash | ssr)
+		uci set netguard.global.backend="$1"
+		uci commit netguard
+		ng_proxy_stop
+		ng_say "后端已切换为 $1，执行 /etc/init.d/netguard restart 生效"
+		;;
+	*) ng_say "当前后端: $(ng_backend)" ;;
+	esac
+	;;
+bench)
+	shift
+	case "$1" in
+	list)    ng_bench_table ;;
+	history) shift; ng_bench_history "${1:-10}" ;;
+	*)       ng_bench_run ;;
+	esac
+	;;
+clash)
+	shift
+	case "$1" in
+	sub)
+		ng_clash_fetch && ng_clash_stop && ng_clash_start && ng_say "订阅已更新并重载"
+		;;
+	nodes)  ng_clash_nodes ;;
+	now)    ng_clash_now ;;
+	select) shift; ng_clash_select "$(ng_g clash_group 'PROXY')" "$1" && ng_say "已切到 $1" ;;
+	*)      ng_say "用法: netguard clash sub|nodes|now|select <名称>" ;;
+	esac
+	;;
+accel)
+	shift
+	case "$1" in
+	on)
+		uci set netguard.global.accel_enable=1
+		uci commit netguard
+		ng_accel_apply
+		ng_say "加速已开启（重启后保持）"
+		;;
+	off)
+		uci set netguard.global.accel_enable=0
+		uci commit netguard
+		ng_accel_off
+		ng_say "加速已关闭并回滚"
+		;;
+	plus)
+		shift
+		case "$1" in
+		on)
+			uci set netguard.global.accel_enable=1
+			uci set netguard.global.accel_plus=1
+			uci commit netguard
+			ng_accel_apply
+			ng_say "极限项已开启（RPS/XPS、MTU 探测、backlog、收发缓冲）"
+			;;
+		off)
+			uci set netguard.global.accel_plus=0
+			uci commit netguard
+			ng_accel_off
+			uci set netguard.global.accel_enable=1
+			uci commit netguard
+			ng_accel_apply
+			ng_say "极限项已关闭，基础加速保持"
+			;;
+		*) ng_accel_status ;;
+		esac
+		;;
+	*) ng_accel_status ;;
+	esac
+	;;
+priv)
+	shift
+	case "$1" in
+	on)
+		uci set netguard.global.priv_enable=1
+		uci commit netguard
+		ng_priv_apply
+		ng_say "隐私强化已开启"
+		;;
+	off)
+		uci set netguard.global.priv_enable=0
+		uci commit netguard
+		ng_priv_off
+		ng_say "隐私强化已关闭，逐项还原"
+		;;
+	audit) ng_priv_audit ;;
+	set)
+		shift
+		[ -n "$1" ] || { ng_say "用法: netguard priv set <项> <0|1>"; exit 1; }
+		uci set "netguard.global.$1=$2"
+		uci commit netguard
+		ng_priv_apply
+		ng_say "$1=$2 已应用"
+		;;
+	mac-rotate)
+		uci set wireless.sta_uplink.macaddr="$(ng_priv_mac_gen)"
+		uci commit wireless
+		ng_say "MAC 已更换为 $(uci -q get wireless.sta_uplink.macaddr)，重连后生效"
+		;;
+	*) ng_priv_status ;;
+	esac
+	;;
+wan)
+	shift
+	case "$1" in
+	detect)   ng_wan_detect ;;
+	status)   ng_wan_status ;;
+	dry)      shift; WAN_DRY=1; ng_wan_setup "$1" "$2" "$3" "${4:-psk2}" ;;
+	setup)    shift; WAN_DRY=0; ng_wan_setup "$1" "$2" "$3" "${4:-psk2}" ;;
+	rollback) ng_wan_rollback ;;
+	off)      ng_wan_off ;;
+	*)        ng_say "用法: netguard wan detect|dry|setup|status|rollback|off" ;;
+	esac
+	;;
+game)
+	shift
+	case "$1" in
+	list) ng_game_list ;;
+	add)  shift; ng_game_add "$1" "$2" "${3:-tcp+udp}" ;;
+	*)    ng_game_list ;;
+	esac
+	;;
+learn)
+	case "$2" in
+	on)  uci set netguard.global.badger_learn=1; uci commit netguard; ng_say "学习已开启" ;;
+	off) uci set netguard.global.badger_learn=0; uci commit netguard; ng_say "学习已关闭" ;;
+	*)   ng_say "用法: netguard learn on|off" ;;
+	esac
+	;;
+update)
+	shift
+	case "$1" in
+	chnroute) ng_update_chnroute ;;
+	gfwlist)  ng_update_gfwlist ;;
+	ads)      ng_update_ads ;;
+	*)        ng_update_all ;;
+	esac
+	;;
+log)      logread -e netguard | tail -n "${2:-40}" ;;
+doctor)   cmd_doctor ;;
+*)        usage ;;
+esac
