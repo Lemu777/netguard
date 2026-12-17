@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>netguard 控制台</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="brand-icon" src="icons/icon128.png" alt="">
+        <div>
+          <div class="brand-name">netguard</div>
+          <div class="brand-sub">Browser Guard · Console</div>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="主导航">
+        <button class="nav-item active" data-view="overview">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.2-2.8 7.5-7 9-4.2-1.5-7-4.8-7-9V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg>
+          <span>概览</span>
+        </button>
+        <button class="nav-item" data-view="rules">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="18" r="2.5"/></svg>
+          <span>规则管理</span>
+        </button>
+        <button class="nav-item" data-view="badger">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12c3-5 5-7 8-7s5 2 8 7c-3 5-5 7-8 7s-5-2-8-7Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+          <span>隐私獾</span>
+        </button>
+        <button class="nav-item" data-view="proxy">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.5 8.5 11 15.5M16.5 8.5 13 15.5M8.5 6h7"/></svg>
+          <span>代理与选优</span>
+        </button>
+        <button class="nav-item" data-view="about">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+          <span>边界与说明</span>
+        </button>
+      </nav>
+
+      <div class="side-foot">
+        <div class="side-status">
+          <span class="status-dot" id="sideDot"></span>
+          <span id="sideStatusText">读取中…</span>
+        </div>
+        <p class="side-hint">所有规则与学习数据只保存在本机浏览器，不上传云端。</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="viewTitle">概览</h1>
+          <p id="viewSub">浏览器内的网络防护控制台</p>
+        </div>
+        <div class="top-actions">
+          <span class="pill" id="versionPill">v1.0.0</span>
+          <button class="btn btn-sm" id="refreshBtn">刷新状态</button>
+        </div>
+      </header>
+
+      <!-- 概览 -->
+      <section class="view active" id="view-overview">
+        <div class="stat-grid">
+          <article class="panel stat-card accent">
+            <div class="stat-top"><span class="label">防护状态</span><span class="status-pill" id="ovStatusPill">—</span></div>
+            <div class="stat-number small" id="ovStatusText">—</div>
+            <label class="toggle-line compact">
+              <span><strong>启用防护</strong><em>关闭后清空 DNR 规则并暂停学习</em></span>
+              <span class="switch"><input type="checkbox" id="ovToggle"><span class="slider"></span></span>
+            </label>
+          </article>
+          <article class="panel stat-card">
+            <div class="stat-top"><span class="label">生效拦截域名</span><span class="badge mint" id="ovRuleBadge">—</span></div>
+            <div class="stat-number" id="ovRules">0</div>
+            <div class="stat-foot" id="ovRulesFoot">—</div>
+          </article>
+          <article class="panel stat-card">
+            <div class="stat-top"><span class="label">隐私獾自动拦截</span><span class="badge amber" id="ovBadgerBadge">—</span></div>
+            <div class="stat-number" id="ovBadgerBlocked">0</div>
+            <div class="stat-foot" id="ovBadgerFoot">—</div>
+          </article>
+          <article class="panel stat-card">
+            <div class="stat-top"><span class="label">今日拦截</span><span class="badge cyan" id="ovTodayBadge">—</span></div>
+            <div class="stat-number" id="ovToday">0</div>
+            <div class="stat-foot" id="ovTodayFoot">—</div>
+          </article>
+        </div>
+
+        <div class="two-col">
+          <article class="panel">
+            <div class="panel-head">
+              <div><h2>工作流</h2><p>浏览器内可实现的四层防护，与 OpenWrt 版一一对应</p></div>
+            </div>
+            <ol class="flow">
+              <li>
+                <span class="flow-num">01</span>
+                <div><strong>名单拦截</strong><p>广告、追踪、自定义域名归一化去重后写入 declarativeNetRequest 动态规则，白名单优先级更高。</p></div>
+              </li>
+              <li>
+                <span class="flow-num">02</span>
+                <div><strong>隐私獾学习</strong><p>观测每个标签页的第三方请求，同一追踪域名出现在 3 个不同第一方站点即自动拦截，直接访问过的站点永不误杀。</p></div>
+              </li>
+              <li>
+                <span class="flow-num">03</span>
+                <div><strong>Chrome 代理控制</strong><p>把 Chrome 的代理指向本机 Clash / SSR 端口，按配置切换跟随系统、直连、本地代理或 PAC。</p></div>
+              </li>
+              <li>
+                <span class="flow-num">04</span>
+                <div><strong>测速与自动选优</strong><p>通过 Clash REST API 对全部节点做延迟、抖动、丢包和可选速度测试，按与 netguard 相同的公式评分并自动切换。</p></div>
+              </li>
+            </ol>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div><h2>环境与快捷操作</h2><p>当前代理、Clash 连接与上次测速</p></div>
+            </div>
+            <div class="env-list">
+              <div class="env-item"><span>Chrome 代理</span><strong id="ovProxy">—</strong></div>
+              <div class="env-item"><span>Clash API</span><strong id="ovClash">未测试</strong></div>
+              <div class="env-item"><span>上次测速</span><strong id="ovBench">未运行</strong></div>
+            </div>
+            <div class="quick-actions">
+              <button class="btn btn-primary" id="ovBenchBtn">立即测速选优</button>
+              <button class="btn" data-goto="rules">管理拦截规则</button>
+              <button class="btn" data-goto="badger">查看隐私獾</button>
+              <button class="btn" data-goto="proxy">配置代理</button>
+            </div>
+            <div class="notice-list" id="ovNotices"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 规则管理 -->
+      <section class="view" id="view-rules">
+        <div class="panel rule-summary">
+          <div class="metric"><span>静态规则</span><strong id="rulesStatic">0</strong></div>
+          <div class="metric"><span>隐私獾自动拦截</span><strong id="rulesAuto">0</strong></div>
+          <div class="metric"><span>白名单</span><strong id="rulesAllow">0</strong></div>
+          <div class="metric"><span>生效拦截</span><strong id="rulesEffective">0</strong></div>
+          <div class="metric"><span>DNR 动态规则</span><strong id="rulesDnr">0</strong></div>
+          <div class="metric"><span>更新时间</span><strong class="small" id="rulesUpdated">—</strong></div>
+        </div>
+        <div class="rules-layout">
+          <aside class="panel list-tabs" id="ruleTabs">
+            <button data-rule="ads" class="active"><span>广告域名</span><em id="cnt-ads">0</em></button>
+            <button data-rule="trackers"><span>第三方追踪</span><em id="cnt-trackers">0</em></button>
+            <button data-rule="custom"><span>自定义拦截</span><em id="cnt-custom">0</em></button>
+            <button data-rule="allow"><span>白名单</span><em id="cnt-allow">0</em></button>
+            <div class="tip-box">
+              <strong>格式说明</strong>
+              <p>每行一条，支持裸域名、<code>0.0.0.0 domain</code>、<code>||domain^</code>。以 <code>#</code>、<code>!</code>、<code>;</code> 开头的行会被忽略。</p>
+              <p>白名单优先级最高：命中白名单的域名不会被任何静态规则或自动学习结果拦截。</p>
+            </div>
+          </aside>
+          <article class="panel editor-panel">
+            <div class="panel-head">
+              <div><h2 id="ruleEditorTitle">广告域名</h2><p id="ruleEditorDesc">静态广告拦截列表</p></div>
+              <span class="badge" id="ruleEditorCount">0 条有效</span>
+            </div>
+            <textarea id="ruleEditor" spellcheck="false" autocomplete="off" placeholder="每行一个域名…"></textarea>
+            <div class="editor-foot">
+              <div class="editor-status" id="ruleStatus">未修改</div>
+              <div class="btn-row">
+                <button class="btn" id="ruleRestoreBtn">还原此项默认</button>
+                <button class="btn" id="ruleDiscardBtn">放弃修改</button>
+                <button class="btn btn-primary" id="ruleSaveBtn">保存并应用</button>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 隐私獾 -->
+      <section class="view" id="view-badger">
+        <article class="panel">
+          <div class="panel-head">
+            <div><h2>隐私獾设置</h2><p>学习跨站第三方域名，达到阈值自动拦截；被直接访问过的站点永不误杀。</p></div>
+          </div>
+          <div class="settings-grid">
+            <label class="toggle-line">
+              <span><strong>启用隐私獾</strong><em>总开关</em></span>
+              <span class="switch"><input type="checkbox" id="bEnabled"><span class="slider"></span></span>
+            </label>
+            <label class="toggle-line">
+              <span><strong>学习第三方请求</strong><em>通过 webRequest 观测</em></span>
+              <span class="switch"><input type="checkbox" id="bLearn"><span class="slider"></span></span>
+            </label>
+            <label class="toggle-line">
+              <span><strong>达到阈值自动拦截</strong><em>写入 DNR 动态规则</em></span>
+              <span class="switch"><input type="checkbox" id="bAutoblock"><span class="slider"></span></span>
+            </label>
+            <label class="field">
+              <span>拦截阈值（不同第一方站点数）</span>
+              <input type="number" id="bThreshold" min="1" max="20">
+            </label>
+            <label class="field">
+              <span>观测窗口（天）</span>
+              <input type="number" id="bWindow" min="1" max="90">
+            </label>
+            <label class="field">
+              <span>状态过期（天）</span>
+              <input type="number" id="bExpire" min="1" max="365">
+            </label>
+          </div>
+        </article>
+
+        <article class="panel table-panel">
+          <div class="panel-head wrap">
+            <div><h2>学习列表</h2><p id="badgerSummaryLine">—</p></div>
+            <div class="tbl-tools">
+              <input type="search" id="badgerSearch" placeholder="搜索域名…">
+              <select id="badgerFilter">
+                <option value="all">全部状态</option>
+                <option value="block">已拦截</option>
+                <option value="track">疑似追踪</option>
+                <option value="obs">观测中</option>
+                <option value="site">第一方站点</option>
+              </select>
+              <button class="btn btn-sm" id="badgerCompileBtn">重新编译</button>
+              <button class="btn btn-sm danger" id="badgerResetBtn">清空数据</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr><th>域名</th><th>状态</th><th>第一方站点</th><th>观测</th><th>最近出现</th><th class="right">操作</th></tr>
+              </thead>
+              <tbody id="badgerRows">
+                <tr><td colspan="6" class="empty-cell">加载中…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <!-- 代理与选优 -->
+      <section class="view" id="view-proxy">
+        <div class="two-col proxy-grid">
+          <article class="panel">
+            <div class="panel-head">
+              <div><h2>Chrome 代理</h2><p>控制当前 Chrome 配置的网络出口，不影响系统其它应用</p></div>
+              <span class="badge" id="proxyControlBadge">—</span>
+            </div>
+            <div class="segmented" id="proxyModeSeg">
+              <button data-mode="system">跟随系统</button>
+              <button data-mode="direct">直连</button>
+              <button data-mode="fixed">本地代理</button>
+              <button data-mode="pac">PAC</button>
+            </div>
+            <div class="form-grid" id="proxyFixedFields">
+              <label class="field">
+                <span>协议</span>
+                <select id="proxyScheme">
+                  <option value="socks5">SOCKS5</option>
+                  <option value="http">HTTP</option>
+                  <option value="https">HTTPS</option>
+                  <option value="socks4">SOCKS4</option>
+                </select>
+              </label>
+              <label class="field"><span>主机</span><input id="proxyHost" placeholder="127.0.0.1"></label>
+              <label class="field"><span>端口</span><input id="proxyPort" type="number" min="1" max="65535" placeholder="7891"></label>
+              <label class="field span-2"><span>绕过列表（分号或换行分隔）</span><input id="proxyBypass" placeholder="localhost;127.0.0.1;<local>"></label>
+            </div>
+            <div class="form-grid" id="proxyPacFields">
+              <label class="field span-2"><span>PAC 脚本地址</span><input id="proxyPacUrl" placeholder="http://127.0.0.1:8080/proxy.pac"></label>
+            </div>
+            <div class="hint-box">推荐流程：本机运行 mihomo / Clash，把 <code>mixed-port</code> 设为 7891、<code>external-controller</code> 设为 127.0.0.1:9090；这里选择「本地代理 + SOCKS5 127.0.0.1:7891」。SSR 的本地端口也可以用同样方式接入。</div>
+            <div class="btn-row between">
+              <span class="applied-line" id="proxyApplied">—</span>
+              <div class="btn-row">
+                <button class="btn" id="proxyPresetBtn">填入 Clash 默认</button>
+                <button class="btn btn-primary" id="proxyApplyBtn">应用代理</button>
+              </div>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div><h2>Clash API</h2><p>连接本机 mihomo 的 external-controller，读取节点并切换</p></div>
+              <span class="badge" id="clashConnBadge">未测试</span>
+            </div>
+            <div class="form-grid">
+              <label class="field span-2"><span>API 地址</span><input id="clashApi" placeholder="http://127.0.0.1:9090"></label>
+              <label class="field"><span>Secret</span><input id="clashSecret" type="password" placeholder="留空表示无密钥" autocomplete="off"></label>
+              <label class="field"><span>策略组名</span><input id="clashGroup" placeholder="PROXY"></label>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="clashTestBtn">保存并测试连接</button>
+              <button class="btn" id="clashNodesBtn">刷新节点</button>
+            </div>
+            <div class="clash-current" id="clashCurrentBox">尚未读取节点</div>
+            <div class="node-list" id="clashNodeList"></div>
+          </article>
+        </div>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div><h2>测速与自动选优</h2><p>延迟与抖动各 40%，速度 20%；最优节点达到最低分且领先超过容差才切换</p></div>
+            <span class="badge" id="benchLastBadge">未运行</span>
+          </div>
+          <div class="settings-grid bench-settings">
+            <label class="toggle-line">
+              <span><strong>自动测速</strong><em>按间隔在后台执行</em></span>
+              <span class="switch"><input type="checkbox" id="bnEnabled"><span class="slider"></span></span>
+            </label>
+            <label class="toggle-line">
+              <span><strong>自动切换</strong><em>满足最低分与容差才切换</em></span>
+              <span class="switch"><input type="checkbox" id="bnAutoSwitch"><span class="slider"></span></span>
+            </label>
+            <label class="toggle-line">
+              <span><strong>下载速度测试</strong><em>要求 Chrome 代理指向 Clash</em></span>
+              <span class="switch"><input type="checkbox" id="bnSpeed"><span class="slider"></span></span>
+            </label>
+            <label class="field"><span>间隔（小时）</span><input type="number" id="bnInterval" min="1" max="168"></label>
+            <label class="field"><span>每节点探测轮数</span><input type="number" id="bnRounds" min="1" max="10"></label>
+            <label class="field"><span>并发数</span><input type="number" id="bnConcurrency" min="1" max="8"></label>
+            <label class="field"><span>最低分</span><input type="number" id="bnMinScore" min="0" max="100"></label>
+            <label class="field"><span>切换容差</span><input type="number" id="bnTolerance" min="0" max="100"></label>
+            <label class="field"><span>速度复测前 N 名</span><input type="number" id="bnTop" min="1" max="20"></label>
+            <label class="field span-2"><span>延迟测试 URL</span><input id="bnUrl" placeholder="http://www.gstatic.com/generate_204"></label>
+            <label class="field span-2"><span>下载测速 URL</span><input id="bnSpeedUrl" placeholder="https://speed.cloudflare.com/__down?bytes=2000000"></label>
+          </div>
+          <div class="btn-row between">
+            <div class="bench-progress" id="benchProgressText">设置修改后自动保存</div>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="benchRunBtn">立即测速</button>
+            </div>
+          </div>
+          <div class="bench-progress-bar"><div id="benchProgressBar"></div></div>
+          <div class="bench-note" id="benchNote"></div>
+
+          <div class="two-col bench-tables">
+            <div>
+              <h3 class="sub-title">本次排名</h3>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead><tr><th>#</th><th>节点</th><th>丢包</th><th>中位延迟</th><th>抖动</th><th>速度</th><th>综合分</th></tr></thead>
+                  <tbody id="benchRows"><tr><td colspan="7" class="empty-cell">暂无测速结果</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+            <div>
+              <h3 class="sub-title">切换历史</h3>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead><tr><th>时间</th><th>最优节点</th><th>当前</th><th>结果</th></tr></thead>
+                  <tbody id="benchHistory"><tr><td colspan="4" class="empty-cell">暂无历史</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- 边界与说明 -->
+      <section class="view" id="view-about">
+        <article class="panel">
+          <div class="panel-head">
+            <div><h2>能力边界</h2><p>从路由器搬到浏览器后，哪些能力保留、哪些不适用</p></div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table compare-table">
+              <thead><tr><th>能力</th><th>OpenWrt 版</th><th>Chrome 扩展版</th><th>状态</th></tr></thead>
+              <tbody>
+                <tr><td>广告 / 追踪域名拦截</td><td>dnsmasq 规则 <code>address=/x/0.0.0.0</code></td><td>declarativeNetRequest 动态规则，按请求拦截</td><td><span class="badge mint">已实现</span></td></tr>
+                <tr><td>隐私獾学习</td><td>dnsmasq 日志 → learn/compile.awk</td><td>webRequest 观测第三方请求，同口径阈值/窗口/过期</td><td><span class="badge mint">已实现</span></td></tr>
+                <tr><td>自动测速选优</td><td>Clash REST API 延迟探测 + 速度测试</td><td>Clash REST API，同一评分公式与切换条件</td><td><span class="badge mint">已实现</span></td></tr>
+                <tr><td>代理接入</td><td>SSR / Clash 双后端 + 透明代理</td><td>控制 Chrome 代理指向本机 Clash / SSR 端口</td><td><span class="badge amber">范围收窄</span></td></tr>
+                <tr><td>全系统透明代理 / nftables</td><td>fw4 / iptables 重定向</td><td>浏览器沙箱内无法接管系统流量</td><td><span class="badge muted">不适用</span></td></tr>
+                <tr><td>DNS 层隐私强化</td><td>DNS 劫持 / DoT 封堵 / IPv6 旁路 / DNSSEC / ECS</td><td>浏览器无法修改系统 DNS 与路由</td><td><span class="badge muted">不适用</span></td></tr>
+                <tr><td>加速层（BBR/TFO/SQM）</td><td>内核 sysctl、qdisc</td><td>浏览器内无对应接口</td><td><span class="badge muted">不适用</span></td></tr>
+                <tr><td>游戏端口直连 / 双线路</td><td>nft 端口规则、mwan3</td><td>无对应浏览器能力</td><td><span class="badge muted">不适用</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <div class="two-col">
+          <article class="panel">
+            <h2>已知限制</h2>
+            <ul class="bullets">
+              <li><strong>只影响 Chrome 当前配置。</strong>其它浏览器、系统和 App 的流量不受扩展控制；需要全屋生效时请继续用 OpenWrt 版。</li>
+              <li><strong>代理依赖外部 Clash / mihomo。</strong>扩展不包含 SSR / Clash 协议栈，也不能启动进程；它只负责设置 Chrome 代理并调用 Clash API。</li>
+              <li><strong>速度测试依赖代理指向。</strong>浏览器内不能给单次请求指定出口，下载测速只能在 Chrome 代理已设为本地代理时进行；否则自动跳过。</li>
+              <li><strong>Chrome 代理可能被覆盖。</strong>若状态显示 <code>controlled_by_other_extensions</code>，说明有其它扩展也在管理代理，需在 chrome://extensions 中调整。</li>
+              <li><strong>隐私獾是第一方启发式。</strong>第一方按标签页顶层页面的 eTLD+1 判断，多标签页或 iframe 可能让统计口径与 DNS 日志略有差异；第一方站点始终不会被自动拦截。</li>
+              <li><strong>DNR 规则有配额。</strong>规则按每 200 个域名分块，单次生效上限 20000 个拦截域名 / 5000 个白名单域名，超出会被截断并提示。</li>
+              <li><strong>数据仅在本机。</strong>规则、学习记录、测速历史保存在 chrome.storage.local，不进行云同步，也不上报任何数据。</li>
+            </ul>
+          </article>
+          <article class="panel">
+            <h2>权限与数据</h2>
+            <ul class="bullets">
+              <li><code>declarativeNetRequest / Feedback</code>：写入并统计拦截规则、读取命中数量。</li>
+              <li><code>webRequest</code>：只观测请求元数据用于隐私獾学习，不拦截、不读取响应内容。</li>
+              <li><code>proxy</code>：按你的配置设置 Chrome 代理。</li>
+              <li><code>storage / alarms</code>：本地持久化与定时测速。</li>
+              <li><code>&lt;all_urls&gt;</code>：域名拦截、第三方观测以及访问本机 Clash API 所需的主机权限。</li>
+            </ul>
+            <p class="credits">基于 <a href="https://github.com/Lemu777/netguard" target="_blank" rel="noopener">Lemu777/netguard</a>（MIT）移植的浏览器版本。算法口径（规则归一化、隐私獾阈值聚合、评分公式）与原版保持一致。</p>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

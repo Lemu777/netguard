@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>netguard</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup">
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-icon" src="icons/icon48.png" alt="">
+        <div>
+          <div class="brand-name">netguard</div>
+          <div class="brand-sub">Browser Guard</div>
+        </div>
+      </div>
+      <button id="btnOptions" class="icon-btn" title="打开控制台" aria-label="打开控制台">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/>
+          <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09c0 .68.4 1.3 1.03 1.56a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9c.26.63.88 1.03 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.97Z"/>
+        </svg>
+      </button>
+    </header>
+
+    <section class="hero" id="heroCard">
+      <div class="hero-main">
+        <div class="hero-status">
+          <span class="status-dot" id="statusDot"></span>
+          <span class="hero-title" id="statusTitle">加载中…</span>
+        </div>
+        <p class="hero-desc" id="statusDesc">正在读取防护状态</p>
+      </div>
+      <label class="switch switch-lg" title="总开关">
+        <input type="checkbox" id="masterToggle" aria-label="启用防护">
+        <span class="slider"></span>
+      </label>
+    </section>
+
+    <section class="stats-grid">
+      <div class="stat">
+        <div class="stat-value" id="statRules">—</div>
+        <div class="stat-label">拦截规则</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value" id="statToday">—</div>
+        <div class="stat-label">今日拦截</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value" id="statLearned">—</div>
+        <div class="stat-label">疑似追踪</div>
+      </div>
+    </section>
+
+    <section class="card site-card">
+      <div class="card-head">
+        <span class="card-title">当前页面</span>
+        <span class="chip" id="siteChip">—</span>
+      </div>
+      <div class="site-domain" id="siteDomain">等待页面访问…</div>
+      <div class="tab-stats">
+        <div class="tab-stat"><span class="mini-value" id="tabBlocked">0</span><span class="mini-label">本页拦截</span></div>
+        <div class="tab-stat"><span class="mini-value" id="tabThirdParty">0</span><span class="mini-label">第三方请求</span></div>
+      </div>
+      <div class="host-list" id="hostList"></div>
+    </section>
+
+    <section class="card proxy-card">
+      <div class="row-between">
+        <div>
+          <div class="card-title">Chrome 代理</div>
+          <div class="card-sub" id="proxyMode">—</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="btnProxy">配置</button>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button class="btn btn-primary" id="btnBench">立即测速选优</button>
+      <button class="btn btn-secondary" id="btnDashboard">打开控制台</button>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

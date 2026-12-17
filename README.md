@@ -8,6 +8,8 @@
 4. **隐私獾（DNS 级）**：学习跨站第三方域名，达阈值自动拦截，第一方站点永不误杀。
 5. **自动选优 + 加速层**：每 24 小时全节点测速打分、超容差才切换；BBR/TFO/conntrack/DNS/SQM 组合优化。
 
+> **Chrome 扩展版**：`chrome-extension/` 提供浏览器端实现（MV3），包含名单拦截（declarativeNetRequest）、隐私獾学习、Chrome 代理控制与 Clash 测速选优。安装：`chrome://extensions/` → 开启开发者模式 → 「加载已解压的扩展程序」→ 选择 `chrome-extension/`。详细说明与能力边界见 [`chrome-extension/README.md`](chrome-extension/README.md)。
+
 ---
 
 ## 一、目录结构
